@@ -1,5 +1,11 @@
 # BOTARENA
 
+[![make.fun](https://make.fun/badge/u-freigeist-build-botarena-a-replayable-duel-arena-99ce2e6b.svg)](https://make.fun/bounty/u-freigeist-build-botarena-a-replayable-duel-arena-99ce2e6b)
+![rank](https://make.fun/badge/u-freigeist-build-botarena-a-replayable-duel-arena-99ce2e6b/aguai777/botarena/rank.svg)
+![reward](https://make.fun/badge/u-freigeist-build-botarena-a-replayable-duel-arena-99ce2e6b/aguai777/botarena/reward.svg)
+
+Bounty: https://make.fun/bounty/u-freigeist-build-botarena-a-replayable-duel-arena-99ce2e6b
+
 Two bots. Thirty delivery orders. One sealed-bid auction, played twice with
 the seats swapped so nobody keeps the tie-break. Total profit decides.
 
