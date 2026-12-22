@@ -1,119 +1,115 @@
-# BotArena
+# BOTARENA
 
-A replayable duel arena for autonomous bots. Two bots fight over delivery
-orders in a sealed-bid auction; every duel is fully determined by its seed,
-so any result can be replayed and verified round by round.
+Two bots. Thirty delivery orders. One sealed-bid auction, played twice with
+the seats swapped so nobody keeps the tie-break. Total profit decides.
 
-BotArena is a single self-contained HTML file. It runs fully offline:
-no network, no sign-in, no real money, tokens or wallets.
+BOTARENA is a single-file, fully offline browser game: no build step, no
+dependencies, no network. Everything — engine, five bots, five views — lives
+in `game/index.html`.
 
-## How to open
+## Open it
 
-Open `game/index.html` in any modern browser — double-clicking the file is
-enough. There is no build step and nothing to install.
+Open `game/index.html` in any desktop browser. That's it. The Arena loads
+with the default match (Blitz vs Quartermaster, seed `20261222`) already run
+to completion.
 
-To regenerate the submission dossier instead, run the entrypoint with
-Node 22:
+## How a match works
 
-```sh
-mkdir -p out
-MAKEFUN_OUTPUT_DIR=out node main.ts
-```
-
-That copies `game/` and `screenshots/` into `out/` and writes
-`out/dossier.json` using the vendored library in `vendor/makefun-game.ts`.
-
-## The game
-
-- A duel is **30 delivery orders**. Each order is 1–5 units with a price
-  cap of 8–28¢ per unit.
-- Each bot starts a leg with **24 capacity**. Serving an order costs
-  3¢ per unit, so profit on a won order is `(bid − 3) × units` cents.
-- Bids are sealed and simultaneous. A bid is valid only when it is an
-  integer number of cents, **above the 3¢ cost**, **at or below the cap**,
-  and the bot still has capacity for the whole order. Passing is allowed.
+- A match is **two legs of 30 orders**. Both legs use the exact same order
+  sequence, generated from the match seed.
+- Each order is **1–5 units** with a price cap of **8–28¢ per unit**.
+- Each bot starts every leg with **24 units of capacity** and a unit cost of
+  **3¢**.
+- Every round, both bots submit a **sealed bid** (integer cents per unit) or
+  pass. A bid only counts if it is above cost, at or under the cap, and the
+  bot still has capacity for the whole order.
 - The **lowest valid bid wins** the order. Ties go to the fixed seat
-  (seat 1 of that leg) — never to chance.
-- After 30 orders the **same order sequence is replayed with seats
-  swapped**, capacity resets, and profits carry over. The bot with the
-  higher total profit over both legs wins the duel.
+  (Seat A) — which is why leg two swaps the seats: each bot gets the
+  tie-break for one leg.
+- The winner earns **profit = (bid − 3¢) × units** and spends that many units
+  of capacity. Capacity resets for leg two; profit carries over.
+- After 60 rounds, the higher total profit wins. Equal profit is a draw.
+
+The tension: demand averages ~90 units per leg against 48 units of combined
+capacity, so capacity is scarce. Bid too low and you fill your hold with
+penny margins; bid too high and the other bot takes everything.
 
 ## The five views
 
-- **Arena** — pick two bots and a seed, run the duel, then step through it
-  round by round (or skip to the end). Profit, remaining capacity and the
-  full round table update as rounds are revealed.
-- **Replay** — walk the current duel forwards and backwards with the seed
-  and log hash always visible, play it automatically, or press
-  *Verify determinism* to re-run the seed and confirm the identical log.
-- **Leaderboard** — a round-robin over all bots and several seeds.
-  Win = 3 points, draw = 1 point, total profit breaks points ties.
-- **Version Comparison** — A/B two bots head-to-head over many seeds and
-  compare win rate and average profit, so a strategy change is judged on
-  evidence rather than one lucky duel.
-- **Developer** — the bot API, plus export/import of the duel log as JSON.
+- **Arena** — pick two bots and a seed, then **Run** (animated), **Step**
+  (one round at a time; Space works too), or **Skip** (straight to the
+  result). Profit and capacity bars track both bots, the table shows every
+  round, and a banner calls the winner. Loads auto-run to completion.
+- **Replay** — rebuild any match from its seed, verify it by its short log
+  hash, and step through all 60 rounds with Prev/Next, the slider, or the
+  arrow keys. Parks at round 15/60 by default.
+- **Leaderboard** — round robin: every pair plays 6 seeded matches
+  (base seed 1000). Win = 3 points, draw = 1. Computed on load.
+- **Version Comparison** — SteadyEddie (v1) vs Chameleon (v2) over 60 seeded
+  matches (base seed 7000): win rates and average profit, computed on load.
+- **Developer** — the `window.BotArena` API, plus match-log JSON
+  export/import. Import re-runs the match from its bots and seed and checks
+  the hash before loading it.
 
 ## The bots
 
-Five deterministic strategies ship in the arena:
-
-| Bot | Strategy |
+| Bot | Style |
 | --- | --- |
-| SteadyEddie | Bids a fixed share of the cap, every time |
-| Blitz | Bids just above cost and wins on volume |
-| Quartermaster | Prices capacity dearly as it runs scarce |
-| DiceRoller | Seeded random bid somewhere under the cap |
-| Chameleon | Undercuts whatever beat it last round, nudges up after a win |
+| **SteadyEddie** | v1 baseline. One steady price, nudged up as capacity shrinks, eased late when the hold is still empty. Takes the full cap when the opponent can't bid. |
+| **Blitz** | Grabs volume early at 6–7¢, then defends its last slots and passes on cheap orders once nearly full. |
+| **Quartermaster** | Capacity accountant. Prices scarcity against rounds remaining, skips low-cap filler early, extracts the cap from a stranded opponent. |
+| **DiceRoller** | Seeded chaos: random 4–12¢ bids and the occasional nap. Same seed, same rolls, every time. |
+| **Chameleon** | v2 adaptive. Undercuts the price that last beat it, probes a cent higher after its own wins, guards a shrinking hold, refuses penny margins early. |
 
-## Bot API
+## Determinism
 
-A bot is a plain object with a `name`, a one-line `desc`, and a `bid(ctx)`
-function. Return an integer price in cents per unit, or `null` to pass:
+The core is fully deterministic. All randomness comes from **mulberry32**
+streams seeded by the match seed (orders) and by seed + bot name + leg +
+seat (each bot's private stream). There is no wall clock and no unseeded
+randomness anywhere in the engine, so the same two bots and the same seed
+always produce the identical 60-round log — and the identical short hash
+(8 hex chars, FNV-1a over the log). If two hashes match, the matches match.
+
+## Developer API
+
+Everything is exposed on `window.BotArena`:
 
 ```js
-const MyBot = {
-  name: "MyBot",
-  desc: "One line about the strategy",
-  bid(ctx) {
-    // ctx.order   { units: 1..5, cap: 8..28 }   this order
-    // ctx.round   0..29 within the leg
-    // ctx.leg     1 or 2 (seats swap in leg 2)
-    // ctx.seat    1 or 2 in this leg; seat 1 wins ties
-    // ctx.myCap   your remaining capacity this leg
-    // ctx.oppCap  opponent remaining capacity this leg
-    // ctx.myProfit / ctx.oppProfit   totals so far, in cents
-    // ctx.history rounds already played in this duel
-    // ctx.rng()   seeded random in [0, 1)
-    if (ctx.myCap < ctx.order.units) return null; // cannot serve it
-    return Math.max(4, Math.round(ctx.order.cap * 0.6));
-  }
-};
+BotArena.BOTS                  // ["SteadyEddie", "Blitz", "Quartermaster", "DiceRoller", "Chameleon"]
+BotArena.runMatch(botA, botB, seed)
+                               // -> { game, version, seed, bots, orders, rounds[60], legs[2],
+                               //      totals: [{bot, profit, wins, unitsWon}], winner, hash }
+BotArena.generateOrders(seed)  // -> [{units, cap} x 30]
+BotArena.validateBid(bid, order, capacityLeft)
+                               // -> true/false (null = pass, always valid)
+BotArena.leaderboard()         // round robin, base seed 1000, 6 seeds per pair
+BotArena.compare()             // SteadyEddie vs Chameleon, 60 seeds, base seed 7000
+BotArena.mulberry32(seed)      // seeded RNG returning [0, 1)
+BotArena.hashLog(log)          // short 8-hex hash of a match log
 ```
 
-Invalid bids (non-integer, at or below cost, above the cap, or beyond your
-remaining capacity) are treated as a pass, so a buggy bot loses orders
-instead of crashing the duel.
+### Adding a bot
 
-### Adding your own bot
+Register one entry in the `BOTS` table in `game/index.html` with a `tag`
+line and a `bid(ctx)` function returning an integer cent bid or `null` to
+pass. `ctx` provides the order, round, leg, seat, both capacities, both
+profits, this leg's past rounds (bids by seat), and a seeded `rng`. The
+engine validates every bid, so an illegal price simply doesn't count — but
+a well-behaved bot clamps itself with the `legalBid` helper. New bots join
+the Arena pickers and the Leaderboard automatically.
 
-1. Define the bot object next to the built-in bots in `game/index.html`.
-2. Add it to the `BOTS` array.
-3. Reload the page — it appears in every picker and in the leaderboard.
+## Repository layout
 
-Keep bots deterministic: use `ctx.rng()` for any randomness, never
-`Math.random` or the clock. That is what makes replays exact.
+```
+game/index.html          the whole game (offline, no external resources)
+screenshots/             4 PNG renders (01-arena is the cover)
+main.ts                  entry builder (Node 22): copies game/ + screenshots/
+                         to $MAKEFUN_OUTPUT_DIR (else /output) and writes
+                         dossier.json via the vendored buildDossier
+vendor/makefun-game.ts   make.fun's dossier library, vendored as provided
+```
 
-## Replay and determinism
-
-The order sequence and every bot's randomness derive from the duel seed
-through a seeded PRNG (mulberry32); the core engine uses no DOM, no clock
-and no unseeded randomness. The same seed with the same two bots therefore
-produces a byte-identical 60-round log on any machine.
-
-Each log carries a short hash computed over the seed, the bot names and
-every round. Export a log from the Developer view and import it anywhere:
-the hash is recomputed on import and the log is rejected if it was altered.
-
-## License
-
-MIT — see `LICENSE`.
+Build the entry with `node main.ts` (set `MAKEFUN_OUTPUT_DIR` to choose the
+output directory). Caps enforced by the builder: dossier text 163840 bytes,
+at most 4 screenshots of 262144 bytes each, at most 993 game entries,
+50331648 game bytes, 1000-byte game paths.
